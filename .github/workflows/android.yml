@@ -1,0 +1,49 @@
+name: Compilar APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Copiar la app dentro del APK
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp index.html android/app/src/main/assets/
+
+      - name: Compilar
+        run: gradle -p android assembleRelease --no-daemon --stacktrace
+
+      - name: Preparar archivo
+        run: cp android/app/build/outputs/apk/release/app-release.apk AFT-01.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AFT-01-APK
+          path: AFT-01.apk
+
+      - name: Publicar descarga
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk
+          name: AFT-01 (APK para Android)
+          body: "Descarga AFT-01.apk e instálala en Android. Analizador de altavoces con lectura estéreo de la interfaz USB."
+          files: AFT-01.apk
+          make_latest: true

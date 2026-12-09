@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AFT-01 Analizador</title>
+<style>
+:root{--bg:#0e1014;--card:#171a21;--line:#2a2f3a;--tx:#e9ebf1;--mut:#8d95a7;--acc:#4fb3ff;--ok:#3ecf8e;--warn:#f5a524;--bad:#ff5c5c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:14px 16px 6px;display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}
+h1{font-size:19px;margin:0}header p{margin:2px 0 0;color:var(--mut);font-size:13px}
+#meterBox{min-width:190px;font-size:13px;color:var(--mut)}
+nav{display:flex;gap:2px;padding:0 10px;position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1px solid var(--line);overflow-x:auto}
+nav button{flex:1;background:none;border:0;color:var(--mut);padding:12px 8px;font:inherit;font-size:14px;border-bottom:2px solid transparent;white-space:nowrap}
+nav button.on{color:var(--tx);border-color:var(--acc)}
+main{padding:12px;max-width:860px;margin:0 auto}
+.tab{display:none}.tab.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{font-size:16px;margin:0 0 6px}
+label{display:block;font-size:13px;color:var(--mut);margin:9px 0 3px}
+input,select{width:100%;background:#0b0d11;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;font-size:16px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+button.b{background:var(--acc);color:#00131f;border:0;border-radius:8px;padding:11px 14px;font:inherit;font-weight:600;margin:10px 6px 0 0;min-height:44px}
+button.s{background:#262b36;color:var(--tx)}button.d{background:var(--bad);color:#fff}
+button:disabled{opacity:.4}
+.mut{color:var(--mut);font-size:13px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:14px;margin-top:10px}.kv span:nth-child(odd){color:var(--mut)}
+canvas{width:100%;height:230px;display:block;background:#0b0d11;border-radius:8px;margin-top:10px}
+.meter{height:8px;background:#0b0d11;border-radius:4px;overflow:hidden;margin-top:4px}.meter i{display:block;height:100%;width:0;background:var(--ok)}
+.st{font-size:13px;color:var(--warn);min-height:18px;margin-top:8px;white-space:pre-line}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--mut);font-weight:500}
+td.n,th.n{text-align:right;white-space:nowrap}
+td input{padding:6px;width:64px;text-align:right}
+.big{font-size:40px;font-weight:700;line-height:1}
+.pill{display:inline-block;padding:4px 10px;border-radius:99px;font-size:13px;font-weight:700;margin-top:6px}
+.flag{color:var(--bad);font-size:13px;margin-top:6px}
+.chk{display:flex;gap:8px;align-items:flex-start;font-size:14px;color:var(--tx);margin-top:10px}.chk input{width:auto;margin-top:3px}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>AFT-01 · Analizador de altavoces</h1><p>Audio Fidelity Test — medición propia, sin publicidad · v1</p></div>
+  <div id="meterBox"><div id="meterTxt">Audio inactivo</div><div class="meter"><i id="meterBar"></i></div></div>
+</header>
+<nav id="nav">
+  <button data-t="cfg" class="on">1 · Equipo</button>
+  <button data-t="med">2 · Medir</button>
+  <button data-t="pts">3 · Puntuación</button>
+  <button data-t="rank">4 · Ranking</button>
+</nav>
+<main>
+
+<section class="tab on" id="t-cfg">
+  <div class="card">
+    <h2>Altavoz a evaluar</h2>
+    <div class="row"><div><label>Marca</label><input id="marca"></div><div><label>Modelo</label><input id="modelo"></div></div>
+    <div class="row"><div><label>N.º de serie</label><input id="serie"></div><div><label>Tipo</label>
+      <select id="tipo"><option>Rango completo pasiva</option><option>Rango completo activa</option><option>Monitor de piso</option><option>Subwoofer</option><option>Módulo line array</option></select></div></div>
+    <p class="mut" style="margin:12px 0 0">Datos que declara el fabricante (para calcular el Δ fabricante):</p>
+    <div class="row3"><div><label>Graves (Hz)</label><input id="dLow" type="number" inputmode="decimal" placeholder="45"></div>
+      <div><label>Agudos (Hz)</label><input id="dHigh" type="number" inputmode="decimal" placeholder="20000"></div>
+      <div><label>SPL máx. (dB)</label><input id="dSpl" type="number" inputmode="decimal" placeholder="130"></div></div>
+    <button class="b s" id="btnNueva">Nueva evaluación (borra mediciones)</button>
+  </div>
+
+  <div class="card">
+    <h2>Audio</h2>
+    <p class="mut">Conecta la UMC202HD por USB-C. Micrófono de medición en la entrada 1. Recomendado: un cable de una salida de la UMC a la entrada 2 como loopback — corrige el tiempo y la respuesta de la salida USB del teléfono.</p>
+    <label>Entrada</label><select id="dev"><option value="">Predeterminada</option></select>
+    <div class="row"><div><label>Distancia del micrófono (m)</label><input id="dist" type="number" inputmode="decimal" value="1"></div>
+      <div><label>Ventana de análisis (ms, 0 = sin ventana)</label><input id="gate" type="number" inputmode="decimal" value="0"></div></div>
+    <label class="chk"><input type="checkbox" id="loop"> Usar entrada 2 como loopback de referencia</label>
+    <button class="b" id="btnAudio">Activar audio</button>
+    <div class="st" id="stAudio"></div>
+  </div>
+
+  <div class="card">
+    <h2>Calibración del micrófono</h2>
+    <label>Opción 1 · Archivo de calibración (.txt / .cal)</label><input type="file" id="calFile">
+    <label>Opción 2 · Pega aquí el contenido del archivo (frecuencia y dB por línea)</label>
+    <textarea id="calTxt" rows="5" placeholder="20.0  -1.2&#10;25.0  -0.9&#10;31.5  -0.6&#10;…" style="width:100%;background:#0b0d11;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:10px;font:14px/1.4 ui-monospace,monospace"></textarea>
+    <button class="b s" id="btnCalTxt">Aplicar calibración pegada</button><button class="b s" id="btnCalClr">Quitar calibración</button>
+    <div class="mut" id="calInfo">Sin archivo: se asume micrófono plano.</div>
+  </div>
+
+  <div class="card">
+    <h2>Calibración de SPL</h2>
+    <p class="mut">1) Activa el ruido rosa. 2) Pon el sonómetro junto al micrófono (ponderación C o Z, respuesta lenta). 3) Ajusta el amplificador a unos 85–90 dB. 4) Escribe la lectura y pulsa Calibrar.</p>
+    <button class="b s" id="btnCalNoise">Ruido rosa −20 dBFS</button>
+    <div class="row"><div><label>Lectura del sonómetro (dB SPL)</label><input id="splRead" type="number" inputmode="decimal" placeholder="88"></div>
+      <div style="align-self:end"><button class="b" id="btnCalSpl">Calibrar</button></div></div>
+    <div class="st" id="stCal"></div>
+  </div>
+</section>
+
+<section class="tab" id="t-med">
+  <div class="card">
+    <h2>A · Respuesta en frecuencia</h2>
+    <p class="mut">Barrido logarítmico 20 Hz–20 kHz. Calcula la desviación ±dB y los puntos −3 / −10 dB reales. Nivel moderado.</p>
+    <div class="row"><div><label>Nivel del barrido (dBFS)</label><input id="lvlFR" type="number" value="-20"></div>
+      <div style="align-self:end"><button class="b" id="btnFR">Medir respuesta</button></div></div>
+    <div class="st" id="stFR"></div><canvas id="cvFR"></canvas><div class="kv" id="kvFR"></div>
+  </div>
+
+  <div class="card">
+    <h2>B · Distorsión (THD)</h2>
+    <p class="mut">Tonos de 100 Hz a 8 kHz en varios niveles. Mide armónicos 2.º a 5.º.</p>
+    <div class="row"><div><label>Niveles (dBFS, separados por coma)</label><input id="lvlTHD" value="-24,-18,-12"></div>
+      <div style="align-self:end"><button class="b" id="btnTHD">Medir distorsión</button></div></div>
+    <div class="st" id="stTHD"></div><canvas id="cvTHD"></canvas><div class="scroll" id="tbTHD"></div>
+  </div>
+
+  <div class="card">
+    <h2>C · Presión sonora limpia</h2>
+    <p class="mut">Sube en pasos de 3 dB hasta que la THD pase el límite o la caja comprima. El resultado es el SPL máximo limpio a 1 m. Necesita la calibración de SPL.</p>
+    <div class="row3"><div><label>Frecuencias (Hz)</label><input id="splF" value="100,1000"></div>
+      <div><label>Límite THD (%)</label><input id="splThd" type="number" value="10"></div>
+      <div><label>Límite compresión (dB)</label><input id="splComp" type="number" value="3"></div></div>
+    <div class="row"><div><label>Nivel inicial (dBFS)</label><input id="splStart" type="number" value="-36"></div><div><label>Nivel máximo (dBFS)</label><input id="splMax" type="number" value="-1"></div></div>
+    <label class="chk"><input type="checkbox" id="splOk"> Entiendo que esta prueba lleva la caja a su límite y uso protección auditiva.</label>
+    <button class="b" id="btnSPL">Medir SPL limpio</button>
+    <div class="st" id="stSPL"></div><div class="scroll" id="tbSPL"></div>
+  </div>
+
+  <div class="card">
+    <h2>D · Compresión térmica</h2>
+    <p class="mut">Barrido en frío → ruido rosa a potencia de prueba → barrido en caliente. La diferencia por banda es la compresión.</p>
+    <div class="row"><div><label>Nivel de prueba (dBFS)</label><input id="lvlComp" type="number" value="-12"></div><div><label>Duración del ruido (min)</label><input id="minComp" type="number" value="5"></div></div>
+    <button class="b" id="btnComp">Medir compresión</button>
+    <div class="st" id="stComp"></div><canvas id="cvComp"></canvas><div class="kv" id="kvComp"></div>
+  </div>
+
+  <button class="b d" id="btnStop">Detener todo</button>
+</section>
+
+<section class="tab" id="t-pts">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
+      <div><div class="mut" id="ptsName">—</div><div class="big" id="ptsTotal">—</div><div id="ptsClass"></div></div>
+      <button class="b" id="btnSave">Guardar en ranking</button>
+    </div>
+    <div id="ptsFlags"></div><div class="mut" id="saveMsg" style="margin-top:6px"></div>
+  </div>
+  <div class="card">
+    <h2>Matriz de evaluación</h2>
+    <p class="mut">Las áreas medidas se puntúan solas. Escribe una nota (0–10) para corregir una automática o para las áreas manuales.</p>
+    <div class="scroll"><table><thead><tr><th>Área</th><th class="n">Peso</th><th class="n">Auto</th><th class="n">Nota</th><th class="n">Pond.</th></tr></thead><tbody id="tbPts"></tbody></table></div>
+    <div class="kv" id="kvDelta"></div>
+  </div>
+</section>
+
+<section class="tab" id="t-rank">
+  <div class="card">
+    <h2>Ranking de altavoces</h2>
+    <div class="scroll"><table><thead><tr><th>#</th><th>Equipo</th><th class="n">Total</th><th>Clase</th><th>Fecha</th><th></th></tr></thead><tbody id="tbRank"></tbody></table></div>
+    <button class="b s" id="btnCsv">Exportar CSV</button><button class="b s" id="btnJson">Exportar respaldo</button>
+    <label>Importar respaldo (.json)</label><input type="file" id="impJson">
+    <div class="mut" id="rankMsg" style="margin-top:8px"></div>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const fmt=(v,d=1)=>v==null||!isFinite(v)?'—':v.toFixed(d).replace('.',',');
+const fF=f=>f>=1000?fmt(f/1000,f>=10000?0:1)+' kHz':Math.round(f)+' Hz';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const np2=n=>{let p=1;while(p<n)p<<=1;return p};
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+let calSrc=null;
+const S={on:false,nch:2,natT:null,ctx:null,stream:null,proc:null,out:null,fs:48000,rec:null,pAvg:0,busy:false,abort:false,srcs:[],
+  off:LS.get('aft_off',null),cal:LS.get('aft_cal',null),res:LS.get('aft_res',{}),man:LS.get('aft_man',{})};
+
+/* ---------- pestañas ---------- */
+$('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.id==='t-'+b.dataset.t));
+  if(b.dataset.t==='pts')renderPts();if(b.dataset.t==='rank')renderRank();if(b.dataset.t==='med')redrawAll();};
+
+/* ---------- datos del equipo ---------- */
+const META=['marca','modelo','serie','tipo','dLow','dHigh','dSpl','dist','gate'];
+const meta0=LS.get('aft_meta',{});META.forEach(k=>{if(meta0[k]!=null)$(k).value=meta0[k];$(k).addEventListener('change',saveMeta)});
+function saveMeta(){const m={};META.forEach(k=>m[k]=$(k).value);LS.set('aft_meta',m)}
+const num=id=>{const v=parseFloat(String($(id).value).replace(',','.'));return isFinite(v)?v:null};
+function saveRes(){LS.set('aft_res',S.res)}
+$('btnNueva').onclick=()=>{S.res={};S.man={};saveRes();LS.set('aft_man',{});['marca','modelo','serie','dLow','dHigh','dSpl'].forEach(k=>$(k).value='');saveMeta();
+  ['kvFR','tbTHD','tbSPL','kvComp'].forEach(k=>$(k).innerHTML='');redrawAll();st('stAudio','Evaluación nueva lista.')};
+function st(id,t){$(id).textContent=t}
+
+/* ---------- motor de audio ---------- */
+const NAT=window.AFTNative||null;
+function pushIn(a,b){let s=0;for(let i=0;i<a.length;i++)s+=a[i]*a[i];if(a.length)S.pAvg=S.pAvg*0.8+(s/a.length)*0.2;
+  const r=S.rec;if(r){const n=Math.min(a.length,r.a.length-r.n);r.a.set(a.subarray(0,n),r.n);r.b.set(b.subarray(0,n),r.n);r.n+=n;
+    if(r.n>=r.a.length){S.rec=null;r.done({a:r.a,b:r.b})}}}
+async function listDevices(){
+  if(NAT){try{const d=JSON.parse(NAT.devices()),cur=$('dev').value;
+    $('dev').innerHTML=d.length?d.map(x=>`<option value="${x.id}">${String(x.name).replace(/</g,'&lt;')}</option>`).join(''):'<option value="-1">Predeterminada</option>';
+    if(cur&&[...$('dev').options].some(o=>o.value===cur))$('dev').value=cur;else{const u=d.find(x=>x.usb);if(u)$('dev').value=String(u.id)}}catch(e){}return}
+  try{const d=await navigator.mediaDevices.enumerateDevices();const cur=$('dev').value;
+  $('dev').innerHTML='<option value="">Predeterminada</option>'+d.filter(x=>x.kind==='audioinput').map(x=>`<option value="${x.deviceId}">${(x.label||'Entrada').replace(/</g,'&lt;')}</option>`).join('');$('dev').value=cur}catch(e){}}
+listDevices();
+window.aftDevChanged=()=>listDevices();
+function audioReady(info){S.on=true;st('stAudio',info+(S.off!=null?' · SPL calibrado':' · SPL sin calibrar'));$('btnAudio').textContent='Reiniciar audio'}
+async function startEngine(){
+  if(S.on)return true;
+  if(NAT){
+    if(!NAT.hasPermission()){const ok=await new Promise(r=>{window.aftPermResult=r;NAT.requestPermission()});if(!ok){st('stAudio','Sin permiso de micrófono la app no puede medir.');return false}}
+    await listDevices();
+    const r=JSON.parse(NAT.start(parseInt($('dev').value||'-1',10),48000));
+    if(!r.ok){st('stAudio','No se pudo abrir la entrada: '+(r.error||'error'));return false}
+    S.fs=r.rate;S.nch=r.channels;
+    S.natT=setInterval(()=>{const b=NAT.read();if(!b)return;const bin=atob(b),ch=S.nch,n=(bin.length/(2*ch))|0,A=new Float32Array(n),B=new Float32Array(n);
+      for(let k=0,j=0;k<n;k++){let l=bin.charCodeAt(j)|(bin.charCodeAt(j+1)<<8);if(l>32767)l-=65536;A[k]=l/32768;j+=2;
+        if(ch>1){let q=bin.charCodeAt(j)|(bin.charCodeAt(j+1)<<8);if(q>32767)q-=65536;B[k]=q/32768;j+=2}else B[k]=A[k]}
+      pushIn(A,B)},20);
+    audioReady(`Audio activo · ${r.name} · ${S.fs} Hz · ${r.channels} canal(es)`+(r.channels<2&&$('loop').checked?' · el loopback necesita 2 canales':''));return true}
+  if(!navigator.mediaDevices||!window.isSecureContext){st('stAudio','El micrófono necesita https o localhost.');return false}
+  try{
+    const id=$('dev').value;
+    S.stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:id?{exact:id}:undefined,echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:2}}});
+    S.ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});await S.ctx.resume();S.fs=S.ctx.sampleRate;
+    const mic=S.ctx.createMediaStreamSource(S.stream);
+    S.proc=S.ctx.createScriptProcessor(4096,2,1);const z=S.ctx.createGain();z.gain.value=0;
+    mic.connect(S.proc);S.proc.connect(z);z.connect(S.ctx.destination);
+    S.proc.onaudioprocess=e=>{const ib=e.inputBuffer,a=ib.getChannelData(0);pushIn(a,ib.numberOfChannels>1?ib.getChannelData(1):a)};
+    S.out=S.ctx.createGain();S.out.connect(S.ctx.destination);
+    const ch=S.stream.getAudioTracks()[0].getSettings().channelCount;
+    audioReady(`Audio activo · ${S.fs} Hz · ${ch||'?'} canal(es) de entrada`);listDevices();return true;
+  }catch(e){st('stAudio','No se pudo abrir la entrada: '+e.message);S.ctx=null;return false}
+}
+async function stopEngine(){S.on=false;S.rec=null;
+  if(NAT){clearInterval(S.natT);try{NAT.playStop();NAT.pinkStop();NAT.stop()}catch(e){}return}
+  try{S.stream&&S.stream.getTracks().forEach(t=>t.stop());S.ctx&&await S.ctx.close()}catch(e){}S.ctx=null}
+$('btnAudio').onclick=async()=>{await stopEngine();await startEngine()};
+$('dev').onchange=async()=>{if(S.on){await stopEngine();await startEngine()}};
+(function meter(){if(S.on){const db=10*Math.log10(S.pAvg+1e-20);const spl=S.off!=null?' · '+fmt(db+S.off)+' dB SPL':'';
+  $('meterTxt').textContent='Entrada: '+fmt(db)+' dBFS'+spl;$('meterBar').style.width=Math.max(0,Math.min(100,(db+80)/80*100))+'%';
+  $('meterBar').style.background=db>-3?'var(--bad)':db>-12?'var(--warn)':'var(--ok)'}requestAnimationFrame(meter)})();
+
+function toB64(sig){const u=new Uint8Array(sig.length*2);for(let i=0;i<sig.length;i++){let v=Math.round(Math.max(-1,Math.min(1,sig[i]))*32767);if(v<0)v+=65536;u[2*i]=v&255;u[2*i+1]=v>>8}
+  let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)}
+function playRec(sig,tail=0.6){return new Promise((res,rej)=>{
+  const fs=S.fs,total=Math.ceil(sig.length+((NAT?0.6:0.3)+tail)*fs);
+  if(NAT){NAT.read();S.rec={a:new Float32Array(total),b:new Float32Array(total),n:0,done:res};
+    const r=JSON.parse(NAT.play(toB64(sig),fs));if(!r.ok){S.rec=null;rej(new Error('salida de audio: '+(r.error||'error')))}return}
+  S.rec={a:new Float32Array(total),b:new Float32Array(total),n:0,done:res};
+  const buf=S.ctx.createBuffer(1,sig.length,fs);buf.copyToChannel(sig,0);
+  const src=S.ctx.createBufferSource();src.buffer=buf;src.connect(S.out);src.start(S.ctx.currentTime+0.1);S.srcs.push(src);
+  src.onended=()=>{S.srcs=S.srcs.filter(x=>x!==src)};})}
+function playNoise(rmsDb){
+  if(NAT){const r=JSON.parse(NAT.pinkStart(rmsDb,S.fs));if(!r.ok)throw new Error('ruido rosa: '+(r.error||'error'));const o={stop(){NAT.pinkStop()}};S.srcs.push(o);return o}
+  const src=S.ctx.createBufferSource();src.buffer=(()=>{const x=makePink(10,rmsDb);const b=S.ctx.createBuffer(1,x.length,S.fs);b.copyToChannel(x,0);return b})();
+  src.loop=true;const hp=S.ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=40;src.connect(hp);hp.connect(S.out);src.start();S.srcs.push(src);return src}
+function stopAll(){S.abort=true;if(NAT){try{NAT.playStop();NAT.pinkStop()}catch(e){}}S.srcs.forEach(s=>{try{s.stop()}catch(e){}});S.srcs=[];calSrc=null;$('btnCalNoise').textContent='Ruido rosa −20 dBFS'}
+$('btnStop').onclick=stopAll;
+
+/* ---------- señales ---------- */
+function fade(x,ms){const n=Math.min(Math.round(ms/1000*S.fs),x.length>>1);for(let i=0;i<n;i++){const w=0.5-0.5*Math.cos(Math.PI*i/n);x[i]*=w;x[x.length-1-i]*=w}return x}
+function makeSweep(T,f1,f2,db){const fs=S.fs,N=Math.round(T*fs),x=new Float32Array(N),A=10**(db/20),L=T/Math.log(f2/f1),K=2*Math.PI*f1*L;
+  for(let i=0;i<N;i++)x[i]=A*Math.sin(K*(Math.exp(i/fs/L)-1));return fade(x,20)}
+function makeTone(f,T,db){const fs=S.fs,N=Math.round(T*fs),x=new Float32Array(N),A=10**(db/20)*Math.SQRT2;
+  for(let i=0;i<N;i++)x[i]=Math.min(1,Math.max(-1,A*Math.sin(2*Math.PI*f*i/fs)));return fade(x,20)}
+function makePink(T,db){const N=Math.round(T*S.fs),x=new Float32Array(N);let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0,s=0;
+  for(let i=0;i<N;i++){const w=Math.random()*2-1;b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.153852;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;
+    x[i]=b0+b1+b2+b3+b4+b5+b6+w*.5362;b6=w*.115926;s+=x[i]*x[i]}
+  const g=10**(db/20)/Math.sqrt(s/N);for(let i=0;i<N;i++)x[i]=Math.max(-1,Math.min(1,x[i]*g));return x}
+
+/* ---------- DSP ---------- */
+function fft(re,im,inv){const n=re.length;
+  for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+  for(let len=2;len<=n;len<<=1){const h=len>>1,ang=(inv?2:-2)*Math.PI/len;const cs=new Float64Array(h),sn=new Float64Array(h);
+    for(let k=0;k<h;k++){cs[k]=Math.cos(ang*k);sn[k]=Math.sin(ang*k)}
+    for(let i=0;i<n;i+=len)for(let k=0;k<h;k++){const a=i+k,b=a+h,xr=re[b]*cs[k]-im[b]*sn[k],xi=re[b]*sn[k]+im[b]*cs[k];re[b]=re[a]-xr;im[b]=im[a]-xi;re[a]+=xr;im[a]+=xi}}
+  if(inv)for(let i=0;i<n;i++){re[i]/=n;im[i]/=n}}
+function deconv(y,x){const n=np2(y.length+x.length),Xr=new Float64Array(n),Xi=new Float64Array(n),Yr=new Float64Array(n),Yi=new Float64Array(n);
+  Xr.set(x);Yr.set(y);fft(Xr,Xi);fft(Yr,Yi);let mx=0;for(let i=0;i<n;i++){const p=Xr[i]*Xr[i]+Xi[i]*Xi[i];if(p>mx)mx=p}
+  const eps=mx*1e-6;for(let i=0;i<n;i++){const d=Xr[i]*Xr[i]+Xi[i]*Xi[i]+eps,r=(Yr[i]*Xr[i]+Yi[i]*Xi[i])/d,m=(Yi[i]*Xr[i]-Yr[i]*Xi[i])/d;Yr[i]=r;Yi[i]=m}
+  fft(Yr,Yi,true);return Yr}
+function calDb(f){const c=S.cal;if(!c)return 0;if(f<=c[0][0])return c[0][1];if(f>=c[c.length-1][0])return c[c.length-1][1];
+  let lo=0,hi=c.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(c[m][0]<=f)lo=m;else hi=m}
+  const t=Math.log(f/c[lo][0])/Math.log(c[hi][0]/c[lo][0]);return c[lo][1]+t*(c[hi][1]-c[lo][1])}
+function irToFR(h,gateMs){const fs=S.fs;let pk=0,pv=0;for(let i=0;i<h.length;i++){const v=Math.abs(h[i]);if(v>pv){pv=v;pk=i}}
+  const pre=Math.round(0.002*fs),len=gateMs>0?Math.round(gateMs/1000*fs):Math.round(0.35*fs),L=pre+len,n=np2(Math.max(L,16384))*2;
+  const re=new Float64Array(n),im=new Float64Array(n),tail=Math.round(len*0.2);
+  for(let k=0;k<L;k++){let w=1;if(k<pre)w=0.5-0.5*Math.cos(Math.PI*k/pre);else if(k>L-tail)w=0.5+0.5*Math.cos(Math.PI*(k-(L-tail))/tail);re[k]=h[(pk-pre+k+h.length)%h.length]*w}
+  fft(re,im);const f=[],db=[],fmax=Math.min(20000,0.45*fs);
+  for(let fc=20;fc<=fmax;fc*=2**(1/48)){const b0=Math.max(1,Math.round(fc*2**(-1/12)*n/fs)),b1=Math.max(b0,Math.round(fc*2**(1/12)*n/fs));let p=0;
+    for(let b=b0;b<=b1;b++)p+=re[b]*re[b]+im[b]*im[b];f.push(fc);db.push(10*Math.log10(p/(b1-b0+1)+1e-30)-calDb(fc))}
+  return{f,db}}
+function frMetrics(f,db){const iA=f.findIndex(x=>x>=200),iB=f.findIndex(x=>x>=2000);let ref=0;for(let i=iA;i<iB;i++)ref+=db[i];ref/=(iB-iA);
+  const i1=f.findIndex(x=>x>=1000),edge=(dir,lim)=>{for(let i=i1;i>=0&&i<f.length;i+=dir)if(db[i]<ref-lim)return f[i];return dir<0?f[0]:f[f.length-1]};
+  const fl3=edge(-1,3),fl10=edge(-1,10),fh3=edge(1,3),fh10=edge(1,10);let mn=1e9,mx=-1e9;
+  for(let i=0;i<f.length;i++)if(f[i]>=Math.max(100,fl3)&&f[i]<=Math.min(10000,fh3)){mn=Math.min(mn,db[i]);mx=Math.max(mx,db[i])}
+  return{ref,fl3,fl10,fh3,fh10,dev:(mx-mn)/2}}
+function analyzeTone(a,f){const fs=S.fs,N=fs>60000?32768:16384;let mx=0;for(let i=0;i<a.length;i++)mx=Math.max(mx,Math.abs(a[i]));
+  let on=0;for(let i=0;i<a.length;i++)if(Math.abs(a[i])>mx*0.3){on=i;break}
+  let s0=on+Math.round(0.25*fs);if(s0+N>a.length)s0=Math.max(0,a.length-N);
+  const re=new Float64Array(N),im=new Float64Array(N);let w2=0;
+  for(let i=0;i<N;i++){const t=2*Math.PI*i/(N-1),w=.35875-.48829*Math.cos(t)+.14128*Math.cos(2*t)-.01168*Math.cos(3*t);re[i]=a[s0+i]*w;w2+=w*w}
+  fft(re,im);const p=i=>re[i]*re[i]+im[i]*im[i];
+  const rms=fh=>{const c=Math.round(fh*N/fs);let pk=c;for(let b=c-4;b<=c+4;b++)if(b>4&&b<N/2-5&&p(b)>p(pk))pk=b;let s=0;for(let b=pk-4;b<=pk+4;b++)s+=p(b);return Math.sqrt(2*s/(N*w2))*10**(-calDb(fh)/20)};
+  const h1=rms(f);let hs=0;for(let k=2;k<=5&&k*f<0.45*fs;k++)hs+=rms(k*f)**2;
+  const dbfs=20*Math.log10(h1+1e-20);return{thd:Math.sqrt(hs)/h1*100,dbfs,spl:S.off!=null?dbfs+S.off:null,clip:mx>0.98}}
+const peakDb=a=>{let m=0;for(let i=0;i<a.length;i++)m=Math.max(m,Math.abs(a[i]));return 20*Math.log10(m+1e-20)};
+const rmsDb=a=>{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*a[i];return 10*Math.log10(s/a.length+1e-20)};
+
+async function measureFR(lvl){const f2=Math.min(20000,0.45*S.fs),sw=makeSweep(4,20,f2,lvl),r=await playRec(sw,0.8);
+  const warn=[];if(peakDb(r.a)>-0.5)warn.push('Saturación en la entrada: baja la ganancia del preamp.');if(peakDb(r.a)<-50)warn.push('Señal muy baja: sube el nivel o la ganancia.');
+  let ref=sw;if($('loop').checked){if(rmsDb(r.b)>-60)ref=r.b;else warn.push('Loopback sin señal: se usa el barrido generado.')}
+  return{fr:irToFR(deconv(r.a,ref),num('gate')||0),warn}}
+
+/* ---------- gráficas ---------- */
+function plot(cv,series,o){const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;if(!W)return;cv.width=W*dpr;cv.height=H*dpr;
+  const g=cv.getContext('2d');g.scale(dpr,dpr);g.clearRect(0,0,W,H);const L=40,R=8,T=10,B=22,pw=W-L-R,ph=H-T-B;
+  const X=v=>L+(o.xlog?Math.log(v/o.x0)/Math.log(o.x1/o.x0):(v-o.x0)/(o.x1-o.x0))*pw,Y=v=>T+(1-(Math.max(o.y0,Math.min(o.y1,v))-o.y0)/(o.y1-o.y0))*ph;
+  g.font='11px system-ui';g.lineWidth=1;g.strokeStyle='#242a35';g.fillStyle='#8d95a7';
+  for(const v of o.xt){const x=X(v);g.beginPath();g.moveTo(x,T);g.lineTo(x,T+ph);g.stroke();g.textAlign='center';g.fillText(fF(v).replace(' Hz','').replace(' kHz','k'),x,H-6)}
+  for(let v=o.y0;v<=o.y1+1e-9;v+=o.ys){const y=Y(v);g.beginPath();g.moveTo(L,y);g.lineTo(L+pw,y);g.stroke();g.textAlign='right';g.fillText(fmt(v,0)+(o.yu||''),L-4,y+4)}
+  let ly=T+12;for(const s of series){g.strokeStyle=s.c;g.lineWidth=2;g.beginPath();s.x.forEach((v,i)=>{const x=X(v),y=Y(s.y[i]);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();
+    if(s.dots){g.fillStyle=s.c;s.x.forEach((v,i)=>{g.beginPath();g.arc(X(v),Y(s.y[i]),3,0,7);g.fill()})}
+    if(s.n){g.fillStyle=s.c;g.textAlign='right';g.fillText(s.n,L+pw-4,ly);ly+=14}}}
+const XT=[20,50,100,200,500,1000,2000,5000,10000,20000],COL=['#4fb3ff','#3ecf8e','#f5a524','#ff5c5c','#c38bff'];
+function redrawAll(){const R=S.res;
+  if(R.fr){const m=R.fr.m;plot($('cvFR'),[{x:R.fr.f,y:R.fr.db.map(v=>v-m.ref),c:COL[0]}],{xlog:1,x0:20,x1:20000,xt:XT,y0:-30,y1:12,ys:6,yu:''});
+    $('kvFR').innerHTML=`<span>Desviación (100 Hz–10 kHz)</span><b>±${fmt(m.dev)} dB</b><span>Rango −3 dB</span><b>${fF(m.fl3)} – ${fF(m.fh3)}</b><span>Rango −10 dB</span><b>${fF(m.fl10)} – ${fF(m.fh10)}</b>`}
+  else plot($('cvFR'),[],{xlog:1,x0:20,x1:20000,xt:XT,y0:-30,y1:12,ys:6});
+  if(R.thd){const mx=Math.max(5,...R.thd.flatMap(l=>l.rows.map(r=>r.thd)));const top=mx>20?50:mx>10?20:10;
+    plot($('cvTHD'),R.thd.map((l,i)=>({x:l.rows.map(r=>r.f),y:l.rows.map(r=>r.thd),c:COL[i%5],n:fmt(l.lvl,0)+' dBFS',dots:1})),{xlog:1,x0:50,x1:10000,xt:[50,100,200,500,1000,2000,5000,10000],y0:0,y1:top,ys:top/5,yu:'%'});
+    const fs=R.thd[0].rows.map(r=>r.f);$('tbTHD').innerHTML=`<table><tr><th>Nivel</th>${fs.map(f=>`<th class="n">${fF(f)}</th>`).join('')}</tr>`+
+      R.thd.map(l=>`<tr><td>${fmt(l.lvl,0)} dBFS</td>${l.rows.map(r=>`<td class="n" style="color:${r.thd>3?'var(--bad)':r.thd>1?'var(--warn)':'var(--ok)'}">${fmt(r.thd,r.thd<1?2:1)} %</td>`).join('')}</tr>`).join('')+'</table>'}
+  else plot($('cvTHD'),[],{xlog:1,x0:50,x1:10000,xt:[50,100,200,500,1000,2000,5000,10000],y0:0,y1:10,ys:2,yu:'%'});
+  if(R.spl)$('tbSPL').innerHTML='<table><tr><th>Frecuencia</th><th class="n">SPL limpio a 1 m</th><th>Se detuvo por</th></tr>'+R.spl.map(s=>`<tr><td>${fF(s.f)}</td><td class="n"><b>${s.spl1m!=null?fmt(s.spl1m)+' dB':fmt(s.dbfs)+' dBFS'}</b></td><td>${s.why}</td></tr>`).join('')+'</table>';
+  if(R.comp){plot($('cvComp'),[{x:R.comp.bands.map(b=>b.f),y:R.comp.bands.map(b=>b.c),c:COL[2],dots:1}],{xlog:1,x0:50,x1:10000,xt:[63,125,250,500,1000,2000,4000,8000],y0:-1,y1:Math.max(4,Math.ceil(R.comp.max+1)),ys:1,yu:' dB'});
+    $('kvComp').innerHTML=`<span>Compresión máxima (125 Hz–4 kHz)</span><b>${fmt(R.comp.max)} dB</b><span>Duración / nivel</span><b>${fmt(R.comp.min)} min a ${R.comp.lvl} dBFS</b>`}
+  else plot($('cvComp'),[],{xlog:1,x0:50,x1:10000,xt:[63,125,250,500,1000,2000,4000,8000],y0:-1,y1:4,ys:1,yu:' dB'})}
+window.addEventListener('resize',redrawAll);
+
+/* ---------- pruebas ---------- */
+async function run(stId,fn){if(S.busy){st(stId,'Ya hay una prueba en curso.');return}if(!await startEngine()){st(stId,'Activa el audio en la pestaña Equipo.');return}
+  S.busy=true;S.abort=false;document.querySelectorAll('#t-med button.b:not(.d)').forEach(b=>b.disabled=true);
+  try{await fn()}catch(e){st(stId,'Error: '+e.message)}finally{S.busy=false;document.querySelectorAll('#t-med button.b:not(.d)').forEach(b=>b.disabled=false);saveRes();redrawAll()}}
+
+$('btnFR').onclick=()=>run('stFR',async()=>{st('stFR','Midiendo…');const{fr,warn}=await measureFR(num('lvlFR')??-20);
+  S.res.fr={f:fr.f,db:fr.db,m:frMetrics(fr.f,fr.db)};st('stFR',warn.join('\n')||'Listo.')});
+
+$('btnTHD').onclick=()=>run('stTHD',async()=>{const lv=$('lvlTHD').value.split(',').map(Number).filter(isFinite).slice(0,4);
+  const fr=[100,200,500,1000,2000,4000,8000].filter(f=>2*f<0.45*S.fs),out=[];let clip=false;
+  for(const l of lv){const rows=[];for(const f of fr){if(S.abort)throw new Error('detenido');st('stTHD',`Nivel ${l} dBFS · ${fF(f)}…`);
+      const r=await playRec(makeTone(f,1,l),0.6),a=analyzeTone(r.a,f);clip=clip||a.clip;rows.push({f,thd:a.thd,spl:a.spl})}out.push({lvl:l,rows})}
+  S.res.thd=out;st('stTHD',clip?'Saturación en la entrada: la THD medida incluye la de la interfaz. Baja la ganancia y repite.':'Listo. Si la THD no cambia con el nivel, puede ser el ruido de la sala: sube el nivel.')});
+
+$('btnSPL').onclick=()=>{if(!$('splOk').checked){st('stSPL','Marca la casilla de seguridad para continuar.');return}
+  run('stSPL',async()=>{const fl=$('splF').value.split(',').map(Number).filter(v=>v>20&&v<0.2*S.fs).slice(0,4),lim=num('splThd')||10,cl=num('splComp')||3,mxL=Math.min(0,num('splMax')??-1),d=num('dist')||1,out=[];
+    for(const f of fl){let l=num('splStart')??-36,base=null,pass=null,why='nivel máximo de salida';
+      while(l<=mxL){if(S.abort)throw new Error('detenido');st('stSPL',`${fF(f)} · ${l} dBFS…`);
+        const r=await playRec(makeTone(f,1,l),0.6),a=analyzeTone(r.a,f);
+        if(a.clip){why='saturación de la entrada (baja la ganancia)';break}
+        if(!base)base={l,m:a.dbfs};const comp=(l-base.l)-(a.dbfs-base.m);
+        if(a.thd>lim){why=`THD ${fmt(a.thd)} % > ${lim} %`;break}if(comp>cl){why=`compresión ${fmt(comp)} dB`;break}
+        pass={l,dbfs:a.dbfs,spl:a.spl};l+=3;await sleep(300)}
+      out.push({f,why,dbfs:pass?pass.dbfs:null,spl1m:pass&&pass.spl!=null?pass.spl+20*Math.log10(d):null})}
+    S.res.spl=out;st('stSPL',S.off==null?'Sin calibración de SPL: el resultado sale en dBFS y no se puntúa.':'Listo.')})};
+
+$('btnComp').onclick=()=>run('stComp',async()=>{const l=num('lvlComp')??-12,min=Math.max(0.5,num('minComp')||5);
+  const band=fr=>[63,125,250,500,1000,2000,4000,8000].filter(c=>c<0.4*S.fs).map(c=>{let p=0,n=0;fr.f.forEach((f,i)=>{if(f>=c/Math.SQRT2&&f<c*Math.SQRT2){p+=10**(fr.db[i]/10);n++}});return{f:c,db:10*Math.log10(p/n)}});
+  st('stComp','Barrido en frío…');const cold=band((await measureFR(l)).fr);
+  const ns=playNoise(l);const t0=Date.now(),T=min*60000;
+  while(Date.now()-t0<T){if(S.abort){try{ns.stop()}catch(e){}throw new Error('detenido')}const s=Math.ceil((T-(Date.now()-t0))/1000);st('stComp',`Ruido rosa a ${l} dBFS · faltan ${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`);await sleep(500)}
+  try{ns.stop()}catch(e){}st('stComp','Barrido en caliente…');const hot=band((await measureFR(l)).fr);
+  const bands=cold.map((b,i)=>({f:b.f,c:b.db-hot[i].db}));S.res.comp={bands,max:Math.max(...bands.filter(b=>b.f>=125&&b.f<=4000).map(b=>b.c)),lvl:l,min};st('stComp','Listo.')});
+
+/* ---------- calibración ---------- */
+function applyCal(txt){const pts=[];
+  for(const line of String(txt).split(/\r?\n/)){const l=line.trim(),ws=l.split(/[\s;]+/),m=ws.length>1?ws.map(x=>x.replace(',','.')):l.split(','),a=parseFloat(m[0]),b=parseFloat(m[1]);if(m.length>1&&isFinite(a)&&isFinite(b)&&a>0)pts.push([a,b])}
+  pts.sort((x,y)=>x[0]-y[0]);if(pts.length<4){$('calInfo').textContent='No se reconocieron datos: cada línea debe tener frecuencia y dB.';return}
+  S.cal=pts;LS.set('aft_cal',pts);$('calInfo').textContent=`Calibración cargada: ${pts.length} puntos (${fF(pts[0][0])} – ${fF(pts[pts.length-1][0])}).`}
+$('calFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{applyCal(await f.text())}catch(err){$('calInfo').textContent='No se pudo leer el archivo. Usa la opción 2.'}};
+$('btnCalTxt').onclick=()=>applyCal($('calTxt').value);
+$('btnCalClr').onclick=()=>{S.cal=null;LS.set('aft_cal',null);$('calInfo').textContent='Sin calibración: se asume micrófono plano.'};
+if(S.cal)$('calInfo').textContent=`Calibración cargada: ${S.cal.length} puntos.`;
+$('btnCalNoise').onclick=async()=>{if(calSrc){try{calSrc.stop()}catch(e){}calSrc=null;$('btnCalNoise').textContent='Ruido rosa −20 dBFS';return}
+  if(!await startEngine()){st('stCal','Activa el audio primero.');return}try{calSrc=playNoise(-20);$('btnCalNoise').textContent='Parar ruido'}catch(e){st('stCal',e.message)}};
+$('btnCalSpl').onclick=async()=>{const v=num('splRead');if(v==null){st('stCal','Escribe la lectura del sonómetro.');return}
+  if(!S.on){st('stCal','Activa el audio y el ruido rosa primero.');return}
+  let p=0;for(let i=0;i<20;i++){p+=S.pAvg;await sleep(100)}const db=10*Math.log10(p/20+1e-20);
+  if(db<-70){st('stCal','No llega señal al micrófono.');return}S.off=v-db;LS.set('aft_off',S.off);st('stCal',`Calibrado: ${fmt(db)} dBFS = ${fmt(v)} dB SPL (offset ${fmt(S.off)} dB).`)};
+if(S.off!=null)st('stCal',`Calibración guardada (offset ${fmt(S.off)} dB). Recalibra si cambias la ganancia del preamp.`);
+
+/* ---------- puntuación ---------- */
+const AREAS=[{k:'tonal',n:'Fidelidad tonal',w:20,a:1},{k:'dist',n:'Distorsión',w:15,a:1},{k:'spl',n:'Presión sonora limpia',w:15,a:1},{k:'dir',n:'Directividad y cobertura',w:15},
+  {k:'din',n:'Respuesta dinámica',w:10},{k:'fase',n:'Fase y respuesta temporal',w:10},{k:'comp',n:'Compresión térmica',w:10,a:1},{k:'cons',n:'Construcción y fiabilidad',w:5}];
+function lerp(x,pts){if(x<=pts[0][0])return pts[0][1];for(let i=1;i<pts.length;i++)if(x<=pts[i][0]){const[a,b]=pts[i-1],[c,d]=pts[i];return b+(x-a)/(c-a)*(d-b)}return pts[pts.length-1][1]}
+function autoScores(){const R=S.res,o={},dl=num('dSpl');
+  if(R.fr)o.tonal=lerp(R.fr.m.dev,[[1,10],[2,9],[3,8],[4,7],[5,6],[6,5],[8,3],[12,0]]);
+  if(R.thd){const top=R.thd[R.thd.length-1].rows.filter(r=>r.f>=200&&r.f<=5000);if(top.length)o.dist=lerp(Math.log10(Math.max(...top.map(r=>r.thd))),[[Math.log10(.3),10],[0,8.5],[Math.log10(3),6],[1,2],[Math.log10(30),0]])}
+  if(R.spl){const v=R.spl.map(s=>s.spl1m).filter(x=>x!=null);if(v.length){const m=Math.min(...v);
+    o.spl=dl!=null?lerp(m+3-dl,[[-15,0],[-10,2],[-6,5],[-3,8],[0,10]]):lerp(m,[[100,2],[110,5],[120,8],[126,10]])}}
+  if(R.comp)o.comp=lerp(R.comp.max,[[0.5,10],[1.5,8],[3,5],[6,1],[8,0]]);return o}
+function cls(t){return t>=9?['AFT Referencia','#3ecf8e']:t>=7.5?['AFT Profesional','#4fb3ff']:t>=6?['AFT Aceptable','#f5a524']:['No certificado','#ff5c5c']}
+function compute(){const au=autoScores();let tot=0,wsum=0,miss=[];
+  const rows=AREAS.map(A=>{const m=S.man[A.k],sc=m!=null&&m!==''?+m:au[A.k];if(sc!=null&&isFinite(sc)){tot+=sc*A.w/100;wsum+=A.w}else miss.push(A.n);return{...A,au:au[A.k],sc}});
+  const R=S.res,flags=[],delta=[],dl=num('dSpl'),lo=num('dLow'),hi=num('dHigh');
+  if(R.spl&&dl!=null){const v=R.spl.map(s=>s.spl1m).filter(x=>x!=null);if(v.length){const dd=Math.min(...v)+3-dl;delta.push(['SPL máx. (pico est.) vs declarado',(dd>=0?'+':'')+fmt(dd)+' dB']);if(dd<-6)flags.push('SPL más de 6 dB por debajo de lo declarado')}}
+  if(R.fr&&(lo||hi)){delta.push(['Rango −10 dB medido',`${fF(R.fr.m.fl10)} – ${fF(R.fr.m.fh10)} (declarado ${lo?fF(lo):'?'} – ${hi?fF(hi):'?'})`]);
+    if(lo&&R.fr.m.fl10>lo*1.25)flags.push('Los graves no llegan a lo declarado');if(hi&&R.fr.m.fh10<hi*0.8)flags.push('Los agudos no llegan a lo declarado')}
+  return{rows,tot,complete:wsum===100,miss,flags,delta}}
+function renderPts(){const c=compute(),name=[$('marca').value,$('modelo').value].filter(Boolean).join(' ')||'Sin nombre';
+  $('ptsName').textContent=name+($('serie').value?' · S/N '+$('serie').value:'');$('ptsTotal').textContent=fmt(c.tot,2)+' / 10';
+  const[k,col]=cls(c.tot);$('ptsClass').innerHTML=c.complete?`<span class="pill" style="background:${col};color:#0b0d11">${k}</span>`:`<span class="mut">Faltan: ${c.miss.join(', ')}</span>`;
+  $('ptsFlags').innerHTML=c.flags.length?`<div class="flag"><b>Especificación del fabricante no verificada:</b> ${c.flags.join(' · ')}</div>`:'';
+  $('tbPts').innerHTML=c.rows.map(r=>`<tr><td>${r.n}${r.a?'':' <span class="mut">(manual)</span>'}</td><td class="n">${r.w} %</td><td class="n">${r.au!=null?fmt(r.au):'—'}</td><td class="n"><input data-k="${r.k}" type="number" min="0" max="10" step="0.5" inputmode="decimal" value="${S.man[r.k]??''}"></td><td class="n">${r.sc!=null?fmt(r.sc*r.w/100,2):'—'}</td></tr>`).join('');
+  $('kvDelta').innerHTML=c.delta.map(([a,b])=>`<span>${a}</span><b>${b}</b>`).join('')}
+$('tbPts').addEventListener('change',e=>{const k=e.target.dataset.k;if(!k)return;const v=e.target.value;if(v===''){delete S.man[k]}else S.man[k]=Math.max(0,Math.min(10,parseFloat(v)));LS.set('aft_man',S.man);renderPts()});
+
+/* ---------- ranking ---------- */
+const ESC=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fecha=ts=>new Date(ts).toLocaleString('es-DO',{day:'numeric',month:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true});
+$('btnSave').onclick=()=>{const c=compute();if(!c.complete){$('saveMsg').textContent='Completa todas las áreas antes de guardar.';return}
+  const R=S.res,rank=LS.get('aft_rank',[]);
+  rank.push({id:Date.now(),ts:Date.now(),marca:$('marca').value,modelo:$('modelo').value,serie:$('serie').value,tipo:$('tipo').value,total:c.tot,flags:c.flags,
+    scores:Object.fromEntries(c.rows.map(r=>[r.k,r.sc])),dev:R.fr?.m.dev,fl10:R.fr?.m.fl10,fh10:R.fr?.m.fh10,spl:R.spl?.map(s=>s.spl1m),comp:R.comp?.max});
+  LS.set('aft_rank',rank);$('saveMsg').textContent='Guardado en el ranking.'};
+function renderRank(){const r=LS.get('aft_rank',[]).sort((a,b)=>b.total-a.total);
+  $('tbRank').innerHTML=r.length?r.map((e,i)=>{const[k,c]=cls(e.total);return`<tr><td>${i+1}</td><td><b>${ESC(e.marca)} ${ESC(e.modelo)}</b><div class="mut">${ESC(e.tipo)}${e.flags?.length?' · <span style="color:var(--bad)">no verificado</span>':''}</div></td><td class="n"><b>${fmt(e.total,2)}</b></td><td style="color:${c}">${k}</td><td class="mut">${fecha(e.ts)}</td><td><button class="b s" data-del="${e.id}" style="margin:0;padding:6px 10px;min-height:32px">✕</button></td></tr>`}).join('')
+  :'<tr><td colspan="6" class="mut">Aún no hay altavoces evaluados.</td></tr>'}
+$('tbRank').onclick=e=>{const id=e.target.dataset.del;if(!id)return;const b=e.target;if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='¿Borrar?';return}
+  LS.set('aft_rank',LS.get('aft_rank',[]).filter(x=>String(x.id)!==id));renderRank()};
+function dl(name,txt,type){if(NAT){const p=NAT.saveText(name,txt);$('rankMsg').textContent=p.startsWith('error')?'No se pudo guardar: '+p:'Guardado en '+p;return}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+$('btnCsv').onclick=()=>{const r=LS.get('aft_rank',[]).sort((a,b)=>b.total-a.total),q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  dl('AFT-01_ranking.csv','﻿'+['Marca;Modelo;Serie;Tipo;Total;'+AREAS.map(a=>a.n).join(';')+';Fecha;Alertas',...r.map(e=>[e.marca,e.modelo,e.serie,e.tipo,fmt(e.total,2),...AREAS.map(a=>fmt(e.scores?.[a.k])),fecha(e.ts),(e.flags||[]).join(' / ')].map(q).join(';'))].join('\n'),'text/csv')};
+$('btnJson').onclick=()=>dl('AFT-01_respaldo.json',JSON.stringify({rank:LS.get('aft_rank',[]),off:S.off,cal:S.cal}),'application/json');
+$('impJson').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());const cur=LS.get('aft_rank',[]),ids=new Set(cur.map(x=>x.id));
+  LS.set('aft_rank',cur.concat((d.rank||[]).filter(x=>!ids.has(x.id))));renderRank();$('rankMsg').textContent='Respaldo importado.'}catch(err){$('rankMsg').textContent='Archivo no válido.'}};
+
+redrawAll();
+}
+</script>
+</body>
+</html>
