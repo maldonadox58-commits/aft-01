@@ -42,7 +42,7 @@ td input{padding:6px;width:64px;text-align:right}
 </head>
 <body>
 <header>
-  <div><h1>AFT-01 · Analizador de altavoces</h1><p>Audio Fidelity Test — medición propia, sin publicidad · v1</p></div>
+  <div><h1>AFT-01 · Analizador de altavoces</h1><p>Audio Fidelity Test — medición propia, sin publicidad · v2</p></div>
   <div id="meterBox"><div id="meterTxt">Audio inactivo</div><div class="meter"><i id="meterBar"></i></div></div>
 </header>
 <nav id="nav">
@@ -70,6 +70,7 @@ td input{padding:6px;width:64px;text-align:right}
     <h2>Audio</h2>
     <p class="mut">Conecta la UMC202HD por USB-C. Micrófono de medición en la entrada 1. Recomendado: un cable de una salida de la UMC a la entrada 2 como loopback — corrige el tiempo y la respuesta de la salida USB del teléfono.</p>
     <label>Entrada</label><select id="dev"><option value="">Predeterminada</option></select>
+    <div id="outBox"><label>Salida (hacia el amplificador)</label><select id="outDev"><option value="">Predeterminada</option></select></div>
     <div class="row"><div><label>Distancia del micrófono (m)</label><input id="dist" type="number" inputmode="decimal" value="1"></div>
       <div><label>Ventana de análisis (ms, 0 = sin ventana)</label><input id="gate" type="number" inputmode="decimal" value="0"></div></div>
     <label class="chk"><input type="checkbox" id="loop"> Usar entrada 2 como loopback de referencia</label>
@@ -193,7 +194,7 @@ $('btnNueva').onclick=()=>{S.res={};S.man={};saveRes();LS.set('aft_man',{});['ma
 function st(id,t){$(id).textContent=t}
 
 /* ---------- motor de audio ---------- */
-const NAT=window.AFTNative||null;
+const NAT=window.AFTNative||null;if(NAT)document.getElementById('outBox').hidden=true;
 function pushIn(a,b){let s=0;for(let i=0;i<a.length;i++)s+=a[i]*a[i];if(a.length)S.pAvg=S.pAvg*0.8+(s/a.length)*0.2;
   const r=S.rec;if(r){const n=Math.min(a.length,r.a.length-r.n);r.a.set(a.subarray(0,n),r.n);r.b.set(b.subarray(0,n),r.n);r.n+=n;
     if(r.n>=r.a.length){S.rec=null;r.done({a:r.a,b:r.b})}}}
@@ -201,8 +202,11 @@ async function listDevices(){
   if(NAT){try{const d=JSON.parse(NAT.devices()),cur=$('dev').value;
     $('dev').innerHTML=d.length?d.map(x=>`<option value="${x.id}">${String(x.name).replace(/</g,'&lt;')}</option>`).join(''):'<option value="-1">Predeterminada</option>';
     if(cur&&[...$('dev').options].some(o=>o.value===cur))$('dev').value=cur;else{const u=d.find(x=>x.usb);if(u)$('dev').value=String(u.id)}}catch(e){}return}
-  try{const d=await navigator.mediaDevices.enumerateDevices();const cur=$('dev').value;
-  $('dev').innerHTML='<option value="">Predeterminada</option>'+d.filter(x=>x.kind==='audioinput').map(x=>`<option value="${x.deviceId}">${(x.label||'Entrada').replace(/</g,'&lt;')}</option>`).join('');$('dev').value=cur}catch(e){}}
+  try{const d=await navigator.mediaDevices.enumerateDevices(),opt=(k,n)=>'<option value="">Predeterminada</option>'+d.filter(x=>x.kind===k&&x.deviceId!=='default'&&x.deviceId!=='communications').map(x=>`<option value="${x.deviceId}">${(x.label||n).replace(/</g,'&lt;')}</option>`).join('');
+    for(const[id,k,n]of[['dev','audioinput','Entrada'],['outDev','audiooutput','Salida']]){const cur=$(id).value||LS.get('aft_'+id,'');$(id).innerHTML=opt(k,n);
+      if([...$(id).options].some(o=>o.value===cur))$(id).value=cur;else{const u=[...$(id).options].find(o=>/umc|behringer|usb|focusrite|presonus/i.test(o.text));if(u&&!cur)$(id).value=u.value}}}catch(e){}}
+async function setOut(){const id=$('outDev').value;LS.set('aft_outDev',id);if(S.ctx&&S.ctx.setSinkId){try{await S.ctx.setSinkId(id||'')}catch(e){st('stAudio','No se pudo elegir la salida: '+e.message)}}}
+$('outDev').onchange=setOut;
 listDevices();
 window.aftDevChanged=()=>listDevices();
 function audioReady(info){S.on=true;st('stAudio',info+(S.off!=null?' · SPL calibrado':' · SPL sin calibrar'));$('btnAudio').textContent='Reiniciar audio'}
@@ -229,8 +233,8 @@ async function startEngine(){
     mic.connect(S.proc);S.proc.connect(z);z.connect(S.ctx.destination);
     S.proc.onaudioprocess=e=>{const ib=e.inputBuffer,a=ib.getChannelData(0);pushIn(a,ib.numberOfChannels>1?ib.getChannelData(1):a)};
     S.out=S.ctx.createGain();S.out.connect(S.ctx.destination);
-    const ch=S.stream.getAudioTracks()[0].getSettings().channelCount;
-    audioReady(`Audio activo · ${S.fs} Hz · ${ch||'?'} canal(es) de entrada`);listDevices();return true;
+    const ch=S.stream.getAudioTracks()[0].getSettings().channelCount;LS.set('aft_dev',$('dev').value);
+    audioReady(`Audio activo · ${S.fs} Hz · ${ch||'?'} canal(es) de entrada`+(ch<2&&$('loop').checked?' · el loopback necesita 2 canales':''));await listDevices();await setOut();return true;
   }catch(e){st('stAudio','No se pudo abrir la entrada: '+e.message);S.ctx=null;return false}
 }
 async function stopEngine(){S.on=false;S.rec=null;

@@ -5,3 +5,6 @@ android/app/src/main/assets/
 *.iml
 .idea/
 local.properties
+desktop/node_modules/
+desktop/dist/
+desktop/www/

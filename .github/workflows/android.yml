@@ -1,4 +1,4 @@
-name: Compilar APK
+name: Compilar APK y PC
 
 on:
   push:
@@ -43,7 +43,40 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk
-          name: AFT-01 (APK para Android)
-          body: "Descarga AFT-01.apk e instálala en Android. Analizador de altavoces con lectura estéreo de la interfaz USB."
+          name: AFT-01 (Android y Windows)
+          body: "Android: AFT-01.apk · Windows: AFT-01-PC.exe (no necesita instalación)."
           files: AFT-01.apk
           make_latest: true
+
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Copiar la app
+        shell: bash
+        run: mkdir -p desktop/www && cp index.html desktop/www/
+
+      - name: Compilar el .exe
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm install
+          npm run dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AFT-01-PC
+          path: desktop/dist/AFT-01-PC.exe
+
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk
+          files: desktop/dist/AFT-01-PC.exe

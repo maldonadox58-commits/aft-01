@@ -1,0 +1,24 @@
+{
+  "name": "aft-01-pc",
+  "version": "1.0.0",
+  "description": "AFT-01 Analizador de altavoces para Windows",
+  "main": "main.js",
+  "author": "Pedro Maldonado",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.f26.aft01.pc",
+    "productName": "AFT-01",
+    "artifactName": "AFT-01-PC.exe",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "icon.ico", "www/**/*"],
+    "win": { "target": "portable", "icon": "icon.ico" }
+  }
+}
